@@ -246,13 +246,22 @@ function half(sx: 1 | -1, variant: 0 | 1): OrnamentShape[] {
  * @param variant 0 = arabesco superior · 1 = inferior (levemente diferente)
  */
 export function ornamentMotif(variant: 0 | 1 = 0): OrnamentShape[] {
+  // Cache: gerar um motivo custa centenas de cálculos de ponto e ele é usado
+  // várias vezes (6× no rótulo + grafismos da página). Os caminhos são
+  // determinísticos, então basta calcular cada variante uma única vez.
+  const cached = motifCache.get(variant);
+  if (cached) return cached;
   const center: OrnamentShape[] = [
     { color: 'rosa', d: teardrop(0, 52, 20, 5.5, -Math.PI / 2) },
     { color: 'azul', d: teardrop(0, 60, 16, 4.2, Math.PI / 2) },
     { color: 'azul', d: dot(0, 22, 3) + dot(0, 12, 2) + dot(0, 4, 1.3) },
   ];
-  return [...half(1, variant), ...half(-1, variant), ...center];
+  const motif = [...half(1, variant), ...half(-1, variant), ...center];
+  motifCache.set(variant, motif);
+  return motif;
 }
+
+const motifCache = new Map<0 | 1, OrnamentShape[]>();
 
 /** viewBox SVG que enquadra o motivo com uma pequena margem. */
 export const ORNAMENT_VIEWBOX = '-52 -2 104 104';

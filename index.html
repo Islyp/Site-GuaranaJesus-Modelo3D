@@ -6,12 +6,17 @@
     <meta name="theme-color" content="#e5177b" />
     <title>Guaraná Jesus — Um sabor que não passa despercebido</title>
     <meta name="description" content="Uma experiência digital de marca do Guaraná Jesus. Do Maranhão para o Brasil." />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,300..800&family=Instrument+Serif:ital@0;1&family=Damion&family=Alegreya+Sans:wght@500;700;800&display=swap"
-      rel="stylesheet"
-    />
+    <!-- Fonte principal pré-carregada: começa a baixar junto com o HTML, antes
+         mesmo do CSS pedir por ela (os títulos gigantes dependem dela). -->
+    <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- Abertura animada do Hero: o HTML pré-renderizado já traz os textos.
+         Esta classe os mantém na posição inicial da animação por no máximo
+         1,2 s. Se o JavaScript chegar antes, a abertura toca normalmente; se
+         não (rede lenta), a classe sai e o conteúdo aparece sem esperar. -->
+    <script>
+      document.documentElement.classList.add('intro-pending');
+      setTimeout(function () { document.documentElement.classList.remove('intro-pending'); }, 1200);
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -21,7 +21,7 @@
  *   │         │
  *    ╲_______╱ fundo côncavo (bottom)
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { createLabelTexture } from './labelTexture';
@@ -77,25 +77,56 @@ function mouthShape() {
 
 export function PlaceholderCan() {
   const gl = useThree((s) => s.gl);
-  const [label, setLabel] = useState<THREE.Texture | null>(null);
+  // Materiais criados uma única vez. Performance: cada combinação diferente de
+  // recursos (mapa, clearcoat, lado duplo…) vira um PROGRAMA de shader que a
+  // GPU precisa compilar — em GPUs integradas no Windows isso levava vários
+  // segundos travando a página. Aqui só existem 2 programas:
+  //   1. corpo: MeshStandardMaterial COM mapa (o rótulo)
+  //   2. alumínio: MeshStandardMaterial sem mapa (todas as peças metálicas
+  //      usam as mesmas opções; só a cor muda, e cor não gera shader novo)
+  const materials = useMemo(() => {
+    const metal = (color: string, roughness: number) =>
+      new THREE.MeshStandardMaterial({ color, metalness: 1, roughness, side: THREE.DoubleSide });
+    return {
+      // Rótulo impresso: pouco metálico e bem liso (imita o verniz da tinta).
+      // Começa com uma textura rosa de 1 px; quando o rótulo fica pronto, só
+      // a textura é trocada — o shader já compilado continua valendo.
+      body: new THREE.MeshStandardMaterial({
+        map: placeholderLabel(),
+        metalness: 0.28,
+        roughness: 0.26,
+        envMapIntensity: 1.2,
+        side: THREE.DoubleSide,
+      }),
+      shoulder: metal('#e4e7eb', 0.24),
+      rim: metal('#d6dade', 0.2),
+      panel: metal('#cfd3d8', 0.28),
+      mouth: metal('#9aa0a8', 0.35),
+      tab: metal('#c9cdd3', 0.22),
+      bottom: metal('#d6dade', 0.22),
+    };
+  }, []);
 
   // O rótulo é gerado de forma assíncrona (espera as fontes carregarem).
   // Até lá, o corpo aparece em rosa liso — sem tela vazia.
   useEffect(() => {
     let alive = true;
     let tex: THREE.Texture | null = null;
-    // 4096 px no desktop (texto nítido em close), 2048 px no celular (memória)
-    const resolution = window.innerWidth < 768 ? 1 : 2;
+    const body = materials.body;
+    const placeholder = body.map;
+    // 2048 px na maioria das telas; 3072 px em telas grandes de alta densidade
+    const resolution = window.innerWidth >= 1280 && window.devicePixelRatio > 1.25 ? 1.5 : 1;
     createLabelTexture(gl.capabilities.getMaxAnisotropy(), resolution).then((t) => {
       if (!alive) return t.dispose();
       tex = t;
-      setLabel(t);
+      body.map = t; // mesma "forma" de material → nenhuma recompilação
     });
     return () => {
       alive = false;
+      body.map = placeholder;
       tex?.dispose(); // libera a textura da GPU
     };
-  }, [gl]);
+  }, [gl, materials]);
 
   // Geometrias criadas uma única vez. Perfis em [raio, altura], de baixo
   // para cima ou de fora para dentro — a ordem define para onde as faces apontam.
@@ -136,53 +167,42 @@ export function PlaceholderCan() {
 
   // Geometrias criadas manualmente precisam ser liberadas manualmente
   useEffect(() => () => Object.values(geo).forEach((g) => g.dispose()), [geo]);
+  useEffect(
+    () => () =>
+      Object.values(materials).forEach((m) => {
+        m.map?.dispose();
+        m.dispose();
+      }),
+    [materials]
+  );
 
   return (
     // Centraliza a lata na origem (base em -0.585, topo em 0.652) e ajusta a
     // escala à altura de referência — a mesma usada para normalizar o GLB.
     <group position-y={-0.033} scale={CAN_HEIGHT / 1.237}>
-      {/* Rótulo impresso: pouco metálico e com verniz (clearcoat), como a
-          tinta sobre o alumínio. A `key` recria o material quando a textura
-          chega, garantindo que o shader seja recompilado com o mapa. */}
-      <mesh geometry={geo.body}>
-        <meshPhysicalMaterial
-          key={label ? 'label' : 'plain'}
-          map={label}
-          color={label ? '#ffffff' : '#e84b85'}
-          metalness={0.22}
-          roughness={0.34}
-          clearcoat={1}
-          clearcoatRoughness={0.06}
-          envMapIntensity={1.1}
-        />
-      </mesh>
+      <mesh geometry={geo.body} material={materials.body} />
 
       {/* Partes sem impressão: alumínio (metalness alto, reflexo nítido).
           DoubleSide porque o perfil do torno pode expor o lado interno. */}
-      <mesh geometry={geo.shoulder}>
-        <meshPhysicalMaterial color="#e4e7eb" metalness={0.85} roughness={0.24} clearcoat={0.6} clearcoatRoughness={0.1} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={geo.rim}>
-        <meshStandardMaterial color="#d6dade" metalness={1} roughness={0.2} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={geo.panel}>
-        <meshStandardMaterial color="#cfd3d8" metalness={1} roughness={0.28} side={THREE.DoubleSide} />
-      </mesh>
+      <mesh geometry={geo.shoulder} material={materials.shoulder} />
+      <mesh geometry={geo.rim} material={materials.rim} />
+      <mesh geometry={geo.panel} material={materials.panel} />
 
       {/* Peças da tampa: formas 2D deitadas no plano horizontal (rotação -90° em X) */}
-      <mesh geometry={geo.mouth} rotation-x={-Math.PI / 2} position-y={0.6095}>
-        <meshStandardMaterial color="#9aa0a8" metalness={1} roughness={0.35} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={geo.tab} rotation-x={-Math.PI / 2} position-y={0.613}>
-        <meshStandardMaterial color="#c9cdd3" metalness={1} roughness={0.22} />
-      </mesh>
-      <mesh geometry={geo.rivet} position-y={0.614}>
-        <meshStandardMaterial color="#d6dade" metalness={1} roughness={0.2} />
-      </mesh>
+      <mesh geometry={geo.mouth} material={materials.mouth} rotation-x={-Math.PI / 2} position-y={0.6095} />
+      <mesh geometry={geo.tab} material={materials.tab} rotation-x={-Math.PI / 2} position-y={0.613} />
+      <mesh geometry={geo.rivet} material={materials.rim} position-y={0.614} />
 
-      <mesh geometry={geo.bottom}>
-        <meshStandardMaterial color="#d6dade" metalness={1} roughness={0.22} side={THREE.DoubleSide} />
-      </mesh>
+      <mesh geometry={geo.bottom} material={materials.bottom} />
     </group>
   );
+}
+
+/** Textura rosa de 1 px: ocupa o lugar do rótulo até ele ficar pronto. */
+function placeholderLabel() {
+  const texture = new THREE.DataTexture(new Uint8Array([232, 75, 133, 255]), 1, 1);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.needsUpdate = true;
+  return texture;
 }

@@ -36,6 +36,7 @@
 }
 
 .fill {
+  will-change: transform;
   position: absolute;
   inset: 0;
   background: currentColor;

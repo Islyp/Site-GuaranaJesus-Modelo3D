@@ -11,16 +11,20 @@
  * arbitrárias (milímetros, metros, pivô na base…). Medimos a caixa
  * delimitadora do modelo, centralizamos na origem e escalamos para a mesma
  * altura de referência do placeholder (CAN_HEIGHT).
+ *
+ * Performance: este arquivo só é importado (import dinâmico em GuaranaCan)
+ * quando o GLB existe no build. Sem modelo, o GLTFLoader nem entra no bundle.
  */
 import { useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { useGLTF } from '@react-three/drei';
+import { useLoader } from '@react-three/fiber';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CAN_HEIGHT } from './canDimensions';
 
-export function GLBCan({ url }: { url: string }) {
-  // useGLTF faz cache: o arquivo é baixado e decodificado uma única vez.
+export default function GLBCan({ url }: { url: string }) {
+  // useLoader faz cache: o arquivo é baixado e decodificado uma única vez.
   // Ele suspende o componente até terminar (o Suspense mostra o placeholder).
-  const { scene } = useGLTF(url);
+  const { scene } = useLoader(GLTFLoader, url);
 
   // Clone profundo para não alterar o objeto em cache.
   const model = useMemo(() => scene.clone(true), [scene]);
@@ -46,7 +50,7 @@ export function GLBCan({ url }: { url: string }) {
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       materials.forEach((m) => {
         const mat = m as THREE.MeshStandardMaterial;
-        // Reflexos do Environment um pouco mais fortes: alumínio "vivo"
+        // Reflexos do ambiente um pouco mais fortes: alumínio "vivo"
         if ('envMapIntensity' in mat) mat.envMapIntensity = 1.25;
         // Filtragem anisotrópica: rótulo nítido mesmo visto de lado
         if (mat.map) mat.map.anisotropy = 8;

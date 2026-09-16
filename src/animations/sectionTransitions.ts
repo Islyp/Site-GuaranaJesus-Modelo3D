@@ -40,6 +40,34 @@ export function initSectionTransitions(onSectionChange: (id: string, theme: Them
       const id = section.id;
       const panel = document.querySelector<HTMLElement>(`[data-bg-panel="${id}"]`);
 
+      // ---------------- painéis fora de cena não existem para o navegador ----------------
+      // Performance: os 6 painéis são camadas de tela cheia com grafismos e
+      // animações CSS. Mesmo cobertos ou fora da tela, o navegador continuava
+      // calculando estilo, pintando e compondo todos eles a cada frame.
+      // Um painel só é necessário entre o momento em que sua seção começa a
+      // entrar pela base da tela e o momento em que a PRÓXIMA seção o cobre
+      // por completo. Fora dessa janela: display none (e as animações CSS
+      // internas param de rodar).
+      if (panel) {
+        const next = sections[i + 1];
+        const apply = (self: ScrollTrigger) => {
+          panel.style.display = self.isActive ? '' : 'none';
+        };
+        ScrollTrigger.create({
+          trigger: section,
+          // Um gatilho só fica "ativo" ESTRITAMENTE entre início e fim: com
+          // início 0, o topo da página (scroll 0) contaria como fora. As
+          // bordas da página ganham 1 px de folga para o primeiro e o último
+          // painel continuarem visíveis ali.
+          start: i === 0 ? -1 : 'top bottom',
+          endTrigger: next ?? section,
+          end: next ? 'top top' : () => ScrollTrigger.maxScroll(window) + 1,
+          onToggle: apply,
+          // onToggle só dispara em MUDANÇAS; o estado inicial vem do refresh
+          onRefresh: apply,
+        });
+      }
+
       // ---------------- troca de cor (a partir da 2ª seção) ----------------
       if (panel && i > 0) {
         const crest = panel.querySelector('[data-crest]');

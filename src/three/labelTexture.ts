@@ -67,14 +67,41 @@ const FONT_SMALL = '"Bricolage Grotesque", "Arial Narrow", sans-serif';
 const FONT_SERIF = '"Instrument Serif", Georgia, serif';
 
 /**
+ * Fontes exclusivas do rótulo (Damion, Alegreya Sans e Instrument Serif
+ * normal). Elas NÃO entram no index.html: seriam ~120 KB bloqueando o
+ * primeiro paint de uma página que não as usa. Aqui são pedidas só quando a
+ * cena 3D carrega, e com o parâmetro `text=` do Google Fonts, que entrega
+ * apenas os glifos realmente desenhados no rótulo (~40 KB no total).
+ */
+const LABEL_FONTS_CSS =
+  'https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@700;800&family=Damion&family=Instrument+Serif&display=block&text=' +
+  encodeURIComponent('GuaranáJesusOsabordevivroMhCc-lBRfgín350ml ');
+
+function injectLabelFontsStylesheet() {
+  const existing = document.querySelector<HTMLLinkElement>('link[data-label-fonts]');
+  if (existing) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = LABEL_FONTS_CSS;
+    link.dataset.labelFonts = '';
+    link.onload = () => resolve();
+    link.onerror = () => resolve(); // offline: desenha com as fontes reserva
+    document.head.appendChild(link);
+  });
+}
+
+/**
  * Garante que as fontes estejam prontas ANTES de desenhar.
  * O canvas não espera fontes web: se desenhássemos antes do download, o
  * rótulo sairia com a fonte padrão do sistema e ficaria assim na textura.
  */
 export async function loadFonts() {
+  await injectLabelFontsStylesheet();
   await Promise.all([
     document.fonts.load(`160px ${FONT_SCRIPT}`),
     document.fonts.load(`800 60px ${FONT_LOGO}`),
+    document.fonts.load(`700 34px ${FONT_LOGO}`),
     document.fonts.load(`700 20px ${FONT_SMALL}`),
     document.fonts.load(`60px ${FONT_SERIF}`),
   ]).catch(() => undefined);
@@ -85,9 +112,14 @@ export async function loadFonts() {
  * Exportado separadamente para permitir depuração (anexar o canvas à página
  * e conferir o rótulo planificado).
  *
- * @param resolution 2 = 4096 × 1792 px · 1 = 2048 × 896 px
+ * @param resolution 1 = 2048 × 896 px · 1.5 = 3072 × 1344 px
+ *
+ * Por que não 4096 px? Metade da circunferência (a parte visível) ocupa no
+ * máximo ~900 px na tela; 2048 px já cobrem isso com folga. Uma textura de
+ * 4096 × 1792 custava ~40 MB de memória de GPU (com mipmaps) e um desenho
+ * bem mais lento na thread principal, sem ganho visível.
  */
-export function drawLabelCanvas(resolution = 2) {
+export function drawLabelCanvas(resolution = 1) {
   const canvas = document.createElement('canvas');
   canvas.width = W * resolution;
   canvas.height = H * resolution;
@@ -122,13 +154,19 @@ export function drawLabelCanvas(resolution = 2) {
  * Cria a textura do rótulo para o material da lata.
  * @param maxAnisotropy máximo suportado pela GPU (nitidez em ângulos rasantes)
  */
-export async function createLabelTexture(maxAnisotropy: number, resolution = 2): Promise<THREE.Texture> {
-  // 1º: arte oficial, se o arquivo existir
-  const external = await loadExternalLabel(maxAnisotropy);
-  if (external) return external;
+export async function createLabelTexture(maxAnisotropy: number, resolution = 1): Promise<THREE.Texture> {
+  // 1º: arte oficial — a flag é resolvida no build (vite.config.ts), então sem
+  // o arquivo este ramo nem chega ao bundle
+  if (__HAS_LABEL_ART__) {
+    const external = await loadExternalLabel(maxAnisotropy);
+    if (external) return external;
+  }
 
   // 2º: rótulo procedural
   await loadFonts();
+  // desenhar ~150 ms de canvas: espera um momento ocioso para não disputar
+  // a thread principal com o scroll ou com a primeira interação
+  await idle();
   const texture = new THREE.CanvasTexture(drawLabelCanvas(resolution));
   texture.colorSpace = THREE.SRGBColorSpace; // cores do canvas estão em sRGB
   texture.anisotropy = maxAnisotropy;
@@ -137,16 +175,20 @@ export async function createLabelTexture(maxAnisotropy: number, resolution = 2):
   return texture;
 }
 
+/** Resolve no próximo momento ocioso do navegador (com limite de espera). */
+function idle() {
+  return new Promise<void>((resolve) => {
+    if ('requestIdleCallback' in window) requestIdleCallback(() => resolve(), { timeout: 600 });
+    else setTimeout(resolve, 50);
+  });
+}
+
 /**
  * Se existir a arte oficial planificada em /public/textures, ela tem prioridade.
- * HEAD + checagem de content-type: servidores de SPA respondem HTML (status
- * 200) para arquivos inexistentes, então só aceitamos respostas image/*.
+ * A existência do arquivo é verificada no build (__HAS_LABEL_ART__).
  */
 async function loadExternalLabel(maxAnisotropy: number): Promise<THREE.Texture | null> {
   try {
-    const res = await fetch(LABEL_TEXTURE_URL, { method: 'HEAD' });
-    const type = res.headers.get('content-type') ?? '';
-    if (!res.ok || !type.startsWith('image/')) return null;
     const texture = await new THREE.TextureLoader().loadAsync(LABEL_TEXTURE_URL);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = maxAnisotropy;

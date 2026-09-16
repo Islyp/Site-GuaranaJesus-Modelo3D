@@ -67,7 +67,9 @@
   margin-bottom: 14vh;
 }
 
+/* desliza na horizontal a cada frame do scroll: camada própria */
 .band {
+  will-change: transform;
   display: flex;
   width: max-content;
   white-space: nowrap;

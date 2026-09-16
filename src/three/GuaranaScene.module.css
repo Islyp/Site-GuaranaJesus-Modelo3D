@@ -6,6 +6,8 @@
    a interação com a lata é detectada por geometria (useCanInteraction.ts).
    100lvh: altura da viewport "grande" no mobile, para o canvas não pular
    quando a barra de endereço do navegador aparece/some.
+   Começa invisível e aparece com fade quando os shaders terminam de compilar
+   (classe .ready, ver ShaderWarmup em GuaranaScene.tsx).
    ========================================================================== */
 
 .stage {
@@ -15,6 +17,12 @@
   height: 100lvh;
   z-index: 1;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.9s var(--ease-out);
+}
+
+.stage.ready {
+  opacity: 1;
 }
 
 .stage canvas {

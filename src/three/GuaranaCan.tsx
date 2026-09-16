@@ -24,11 +24,11 @@
  * lata sempre gire em torno do PRÓPRIO eixo, mesmo quando está inclinada —
  * como uma lata real girando na mão, e não "rodando em órbita".
  *
- * Modelo 3D: se /public/models/guarana-jesus-can.glb existir, ele é usado
- * automaticamente; senão, entra o placeholder procedural. Nenhuma outra parte
+ * Modelo 3D: se /public/models/guarana-jesus-can.glb existir no momento do
+ * build, ele é usado automaticamente; senão, entra o placeholder procedural. Nenhuma outra parte
  * do projeto precisa saber qual dos dois está na tela.
  */
-import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { scenePose } from '../animations/scrollTimeline';
@@ -36,39 +36,19 @@ import { scrollState } from '../state/scrollStore';
 import { pointer } from '../state/pointer';
 import { canInteraction } from '../state/canInteraction';
 import { PlaceholderCan } from './PlaceholderCan';
-import { GLBCan } from './GLBCan';
 import { CAN_HEIGHT, CAN_MODEL_URL } from './canDimensions';
 
 // ---------------------------------------------------------------------------
-// Detecção do modelo GLB
+// Modelo GLB (opcional)
 // ---------------------------------------------------------------------------
 
-type Availability = 'checking' | 'available' | 'missing';
-
 /**
- * Verifica se o arquivo GLB existe antes de tentar carregá-lo.
- *
- * Detalhe: em apps de página única, o servidor costuma responder index.html
- * (status 200!) para qualquer caminho inexistente. Por isso não basta checar
- * `res.ok` — também recusamos respostas do tipo text/html.
+ * A existência do GLB é decidida no BUILD (__HAS_CAN_MODEL__, vite.config.ts).
+ * Antes era uma requisição HEAD em tempo de execução, que atrasava a lata em
+ * uma ida e volta à rede. Sem o arquivo, a constante é `false`, o import
+ * dinâmico abaixo é eliminado e o GLTFLoader (~40 KB) não vai para o bundle.
  */
-function useModelAvailability(url: string): Availability {
-  const [state, setState] = useState<Availability>('checking');
-  useEffect(() => {
-    let alive = true; // evita setState após desmontar
-    fetch(url, { method: 'HEAD' }) // HEAD: só cabeçalhos, sem baixar o arquivo
-      .then((res) => {
-        const type = res.headers.get('content-type') ?? '';
-        const ok = res.ok && !type.includes('text/html');
-        if (alive) setState(ok ? 'available' : 'missing');
-      })
-      .catch(() => alive && setState('missing'));
-    return () => {
-      alive = false;
-    };
-  }, [url]);
-  return state;
-}
+const GLBCan = __HAS_CAN_MODEL__ ? lazy(() => import('./GLBCan')) : null;
 
 /**
  * Se o GLB existir mas estiver corrompido (ou falhar ao decodificar),
@@ -115,11 +95,11 @@ const tmpA = new THREE.Vector3();
 const tmpB = new THREE.Vector3();
 const tmpR = new THREE.Vector3();
 const camRight = new THREE.Vector3();
+const tmpCenter = new THREE.Vector3();
 
 // ---------------------------------------------------------------------------
 
 export function GuaranaCan({ reducedMotion }: { reducedMotion: boolean }) {
-  const availability = useModelAvailability(CAN_MODEL_URL);
   const rig = useRef<THREE.Group>(null);
   const tilt = useRef<THREE.Group>(null);
 
@@ -218,7 +198,7 @@ export function GuaranaCan({ reducedMotion }: { reducedMotion: boolean }) {
     tmpB.set(0, -CAN_HEIGHT * 0.5, 0).applyMatrix4(t.matrixWorld); // centro da base
     camRight.setFromMatrixColumn(camera.matrixWorld, 0); // "direita" da câmera
     tmpR.copy(tmpA).lerp(tmpB, 0.5).addScaledVector(camRight, CAN_RADIUS * p.scale); // borda lateral
-    const center = tmpA.clone().lerp(tmpB, 0.5);
+    const center = tmpCenter.copy(tmpA).lerp(tmpB, 0.5);
     // (as projeções abaixo modificam os vetores, por isso são feitas por último)
     const [ax, ay] = toScreen(tmpA);
     const [bx, by] = toScreen(tmpB);
@@ -241,10 +221,8 @@ export function GuaranaCan({ reducedMotion }: { reducedMotion: boolean }) {
         {/* rotação fixa: no mapa UV do rótulo a frente fica em u = 0.25
             (eixo +X); girar -90° a traz para frente da câmera (+Z) */}
         <group rotation-y={-Math.PI / 2}>
-          {/* 'checking' não renderiza nada por alguns milissegundos,
-              evitando que o placeholder "pisque" antes do GLB */}
-          {availability === 'missing' && placeholder}
-          {availability === 'available' && (
+          {!GLBCan && placeholder}
+          {GLBCan && (
             <ModelErrorBoundary fallback={placeholder}>
               <Suspense fallback={placeholder}>
                 <GLBCan url={CAN_MODEL_URL} />

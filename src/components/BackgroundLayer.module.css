@@ -6,6 +6,13 @@
    anima "transform" para o parallax; se o CSS também usasse transform
    (para centralizar ou girar), um sobrescreveria o outro. As propriedades
    individuais se COMPÕEM com o transform do GSAP.
+
+   Performance (medida no celular: ~60% do tempo de scroll era pintura e
+   composição, não JavaScript). Regras seguidas neste arquivo:
+   - nada de filter (blur, drop-shadow) nem mix-blend-mode em áreas grandes;
+   - animações contínuas só em elementos pequenos e só com transform/rotate
+     (border-radius animado repinta a área inteira a cada frame);
+   - painéis fora de cena recebem display: none (sectionTransitions.ts).
    ========================================================================== */
 
 .layer {
@@ -21,6 +28,8 @@
   inset: 0;
   height: 100lvh;
   background: var(--panel);
+  /* os painéis deslizam durante as transições de cor; como os inativos ficam
+     com display: none, no máximo dois ocupam camada ao mesmo tempo */
   will-change: transform;
 }
 
@@ -58,7 +67,9 @@
 }
 
 /* ---------------- HERO ----------------
-   Raios de sol (conic-gradient) com máscara radial, girando devagar. */
+   Raios de sol (conic-gradient) com máscara radial. Estáticos: girar um
+   elemento de 170vmax mascarado custava uma textura de GPU enorme recomposta
+   a cada frame (dezenas de MB no celular) para um movimento de 3°/s. */
 .heroGlow {
   position: absolute;
   inset: 0;
@@ -77,7 +88,6 @@
   background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.075) 0deg 5deg, transparent 5deg 15deg);
   mask-image: radial-gradient(circle, #000 0%, transparent 55%);
   -webkit-mask-image: radial-gradient(circle, #000 0%, transparent 55%);
-  animation: spin 120s linear infinite;
 }
 
 .heroRing {
@@ -130,12 +140,14 @@
 }
 
 /* ---------------- SABOR ----------------
-   Blobs orgânicos: border-radius com 8 valores animado (morph) — formas vivas
-   sem SVG nem canvas. "DIFERENTE." usa mix-blend-mode para fundir com os blobs. */
+   Blobs orgânicos: border-radius com 8 valores dá formas vivas sem SVG nem
+   canvas. O movimento é só um giro lento (rotate, resolvido na GPU); antes o
+   próprio border-radius era animado, o que repintava a área inteira do blob
+   a cada frame. */
 .blob {
   position: absolute;
   border-radius: 43% 57% 62% 38% / 45% 38% 62% 55%;
-  animation: morph 18s ease-in-out infinite alternate;
+  animation: drift 18s ease-in-out infinite alternate;
 }
 
 .blobA {
@@ -169,9 +181,9 @@
   font-size: 27vw;
   line-height: 0.8;
   letter-spacing: -0.03em;
-  color: var(--rosa-quente);
-  mix-blend-mode: screen;
-  opacity: 0.9;
+  /* cor já "clareada": dispensa o mix-blend-mode, que obrigava o navegador a
+     misturar a palavra gigante com as camadas de baixo a cada frame */
+  color: rgba(255, 90, 170, 0.85);
 }
 
 /* ---------------- PRODUTO ----------------
@@ -221,7 +233,6 @@
   width: 40vw;
   height: 78vh;
   rotate: -5deg;
-  filter: drop-shadow(0 40px 60px rgba(60, 0, 10, 0.35));
 }
 
 /* borda irregular: azulejos faltando, como numa fachada antiga */
@@ -254,7 +265,9 @@
 }
 
 /* ---------------- FINAL ----------------
-   Brilho rosa + feixes de luz de palco (conic-gradient desfocado). */
+   Brilho rosa + feixes de luz de palco (conic-gradient com máscara). O antigo
+   filter: blur em um elemento de 140vmax era um dos rasters mais caros da
+   página; a máscara radial já suaviza as pontas dos feixes. */
 .finalGlow {
   position: absolute;
   inset: 0;
@@ -268,22 +281,21 @@
   position: absolute;
   left: 62%;
   bottom: -30vh;
-  width: 140vmax;
-  height: 140vmax;
-  margin-left: -70vmax;
+  width: 110vmax;
+  height: 110vmax;
+  margin-left: -55vmax;
   background: repeating-conic-gradient(from -30deg at 50% 100%, rgba(255, 120, 180, 0.09) 0deg 3deg, transparent 3deg 7deg, rgba(90, 120, 220, 0.07) 7deg 9deg, transparent 9deg 13deg);
   mask-image: radial-gradient(circle at 50% 100%, #000 0%, transparent 60%);
   -webkit-mask-image: radial-gradient(circle at 50% 100%, #000 0%, transparent 60%);
-  filter: blur(6px);
 }
 
 @keyframes spin {
   to { rotate: 360deg; }
 }
 
-@keyframes morph {
-  0% { border-radius: 43% 57% 62% 38% / 45% 38% 62% 55%; rotate: 0deg; }
-  100% { border-radius: 60% 40% 35% 65% / 55% 62% 38% 45%; rotate: 40deg; }
+@keyframes drift {
+  from { rotate: 0deg; }
+  to { rotate: 40deg; }
 }
 
 @keyframes sway {
@@ -297,6 +309,9 @@
   .sunburst, .heroRing, .heroMedallion { left: 50%; top: 72%; }
   .tileWall { width: 46vw; height: 30vh; top: auto; bottom: 4vh; right: -10vw; }
   .fitas { display: none; }
+  /* no celular os blobs ficam parados: cada um seria uma camada de GPU do
+     tamanho da tela em alta densidade */
+  .blob { animation: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -130,7 +130,8 @@ export function BackgroundLayer() {
       {/* 01 — HERO · rosa intenso: raios de sol, anel e medalhão de arabescos */}
       <Panel id="hero" color="var(--rosa)" index={0}>
         <div className={styles.heroGlow} />
-        <div className={styles.sunburst} data-art-speed="0.08" />
+        {/* sem parallax: um elemento de 170vmax em movimento exigiria uma camada de GPU enorme */}
+        <div className={styles.sunburst} />
         <div className={styles.heroRing} data-art-speed="0.15" />
         <div className={styles.heroMedallion} data-art-speed="0.05">
           <Arabesque variant="medallion" azul="var(--azul)" rosa="var(--creme)" />

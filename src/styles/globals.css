@@ -8,6 +8,30 @@
 
 @import "./variables.css";
 
+/* Fontes auto-hospedadas (ver public/fonts/LEIA-ME.md).
+   Mesmo domínio do site: sem conexões extras a servidores de fonte e sem folha
+   de estilo externa bloqueando a primeira renderização. A Bricolage é uma
+   fonte VARIÁVEL: um único arquivo cobre todos os pesos (400–800), larguras
+   (75–100) e tamanhos ópticos usados na página. */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fonts/bricolage-grotesque-latin.woff2") format("woff2");
+  font-weight: 400 800;
+  font-stretch: 75% 100%;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/fonts/instrument-serif-italic-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 *,
 *::before,
 *::after {
@@ -74,10 +98,13 @@ p {
 /* Grão de filme sobre toda a experiência.
    Ruído gerado por um filtro SVG (feTurbulence) embutido como data URI — nenhum
    arquivo de imagem. A animação em "steps" desloca a textura aos saltos, como
-   o grão de película, sem custo de repintura (só transform). */
+   o grão de película, sem custo de repintura (só transform).
+   Performance: a camada sobra só 220 px (um ladrilho do ruído) para cada lado,
+   o suficiente para os deslocamentos. Antes era inset: -50% — uma camada com
+   4× a área da tela misturada sobre a página inteira a cada frame. */
 .grain {
   position: fixed;
-  inset: -50%;
+  inset: -220px;
   z-index: 60;
   pointer-events: none;
   opacity: 0.07;
@@ -87,11 +114,19 @@ p {
 
 @keyframes grain {
   0% { transform: translate(0, 0); }
-  20% { transform: translate(-3%, 2%); }
-  40% { transform: translate(2%, -3%); }
-  60% { transform: translate(-2%, -1%); }
-  80% { transform: translate(3%, 3%); }
+  20% { transform: translate(-90px, 60px); }
+  40% { transform: translate(70px, -100px); }
+  60% { transform: translate(-60px, -30px); }
+  80% { transform: translate(100px, 90px); }
   100% { transform: translate(0, 0); }
+}
+
+/* No celular o grão é imperceptível na tela pequena, mas a mistura de uma
+   camada translúcida sobre o canvas 3D a cada frame não é: desligado. */
+@media (max-width: 767px), (pointer: coarse) {
+  .grain {
+    display: none;
+  }
 }
 
 /* Tipografia utilitária compartilhada entre seções.
@@ -132,9 +167,39 @@ p {
   padding-bottom: 0.06em;
   margin-bottom: -0.06em;
 }
+/* Estado inicial da abertura do Hero enquanto o JavaScript não chega
+   (classe controlada pelo script inline do index.html e por App.tsx).
+   Os valores são os mesmos do "from" de playIntro, então não há salto. */
+.intro-pending [data-intro="title"] .reveal-inner {
+  transform: translateY(120%);
+}
+.intro-pending [data-intro="fade"] {
+  opacity: 0;
+}
+.intro-pending [data-intro="line"] {
+  transform: scaleX(0);
+}
+
+/* Camadas próprias só para o que se move A CADA FRAME durante o scroll
+   (parallax, grafismos de fundo, faixas de cinema, linhas das legendas).
+   Sem isso, cada deslocamento obrigava o navegador a repintar a camada inteira
+   em que o elemento estava — medido: ~490 repinturas da página em uma rolagem.
+   São poucos elementos e relativamente pequenos, então o custo de memória é
+   baixo. (Os grafismos GRANDES e parados, como os raios do Hero, ficam sem
+   camada de propósito.) */
+[data-parallax],
+[data-art-speed],
+[data-art-drift],
+[data-letterbox],
+[data-callout-line] {
+  will-change: transform;
+}
+
+/* sem will-change: com ele, CADA palavra animada virava uma camada de GPU
+   permanente (dezenas na página). O GSAP promove o elemento só durante a
+   animação e o navegador libera a camada depois. */
 .reveal-inner {
   display: inline-block;
-  will-change: transform;
 }
 
 .sr-only {

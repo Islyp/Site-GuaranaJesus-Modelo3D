@@ -21,6 +21,13 @@ import { setScrollState } from '../state/scrollStore';
 
 gsap.registerPlugin(ScrollTrigger);
 
+// No celular, a barra de endereço aparece/some durante a rolagem e muda a
+// altura da janela. Por padrão o ScrollTrigger recalcula TODOS os gatilhos a
+// cada mudança — dezenas de medições de layout no meio do scroll, justamente
+// quando a fluidez mais importa. Nossas alturas usam svh/lvh (estáveis), então
+// esses recálculos são desnecessários.
+ScrollTrigger.config({ ignoreMobileResize: true });
+
 // Instância única, compartilhada com scrollToTarget (links da navegação).
 let lenis: Lenis | null = null;
 
@@ -53,7 +60,11 @@ export function initSmoothScroll(reducedMotion: boolean) {
 
   // O GSAP passa o tempo em segundos; o Lenis espera milissegundos.
   const tick = (time: number) => lenis?.raf(time * 1000);
-  gsap.ticker.add(tick);
+  // prioritize = true: o Lenis roda ANTES das animações do GSAP no mesmo frame.
+  // Na ordem padrão, o GSAP escrevia estilos primeiro e o window.scrollTo do
+  // Lenis vinha depois — scrollTo com estilos "sujos" obriga o navegador a
+  // recalcular estilo e layout na hora (um layout forçado por frame).
+  gsap.ticker.add(tick, false, true);
 
   // Sem "lag smoothing": se um frame atrasar, o scroll não deve dar saltos
   // artificiais para compensar — a sincronia com o scroll real é prioridade.
